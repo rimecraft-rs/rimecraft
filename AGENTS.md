@@ -9,6 +9,7 @@ Read the relevant files in `docs/` before changing architecture or APIs:
 
 - `philosophy.md`: design principles and compatibility expectations.
 - `architecture.md`: crate boundaries and the context model.
+- `develop.md`: the workflow for porting a Vanilla feature.
 - `context.md`, `serde.md`, and `type-erasure.md`: detailed implementation rules.
 
 ## Repository layout
