@@ -47,3 +47,20 @@ The intended distinction is important:
 - LocalContext answers: “Which concrete registries and resources are available during this operation?”
 
 Neither is intended to be a mutable global singleton.
+See [contexts](context.md) for the detailed rules and usage patterns.
+
+## Type Erasure
+
+Rimecraft is extensible, so heterogeneous components, entity data, registries,
+and runtime codecs are stored behind erased handles. Erased values may borrow
+from registries and are therefore not necessarily `'static`; type erasure uses
+runtime type identity, function-pointer tables, invariant lifetimes, and
+carefully audited unsafe downcasts. See [type erasure](type-erasure.md).
+
+## Serialization
+
+Serialization has two context-aware layers. `serde` implements the
+data-oriented, format-independent equivalent of Minecraft's `Codec`, while
+`edcode2` implements binary `PacketCodec`-style encoding and decoding;
+`serde-update` adds in-place updating where needed. See
+[serialization](serde.md) and [contexts](context.md).
