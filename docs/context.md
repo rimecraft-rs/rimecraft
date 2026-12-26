@@ -50,6 +50,7 @@ narrow provider traits. The base providers in `rimecraft-global-cx` include:
 | `ProvideNbtTy` | NBT compound, integer-array, and long-array types, plus conversion from a compound to a serde deserializer |
 | `ProvideRng` | Fast and cryptographic RNG types, plus locked accessors |
 | `ProvideSmallBoxSpaceTy` | The backing storage type for `SmallBox` trait objects |
+| `ProvideHasherTy<Marker>` | The `BuildHasher` type selected for a hashing marker, such as a security class or key-specific hashing policy |
 | `WriteNbt<T>`, `ReadNbt<T>`, `UpdateNbt<T>` | Context-wide NBT serialization behavior |
 
 Provider traits can also supply:
@@ -79,6 +80,45 @@ A global context may implement provider traits defined by other crates. Those
 providers do not all have to live in `rimecraft-global-cx`; the base crate
 contains the common configuration types, while each domain owns its own
 provider vocabulary.
+
+### Common cases for global-context-defined types
+
+A type is a good candidate for an associated type on the global context when it
+is a **build-wide representation or policy choice** that multiple crates must
+agree on. Changing the type in `Cx` should consistently change every dependent
+API and data structure; it must not be a value that varies for each operation.
+
+The codebase commonly uses global-context types in the following categories.
+
+| Category | Why it belongs on `Cx` | Examples in the codebase |
+| --- | --- | --- |
+| Interchange and representation types | Multiple crates must use the exact same identifier, text, or data-format representation | `ProvideIdTy::Id`, `ProvideVersionTy::Version`, `ProvideNbtTy::{Compound, IntArray, LongArray}`, `ProvideTextTy::{Content, StyleExt}` |
+| Pluggable performance or storage backends | The chosen implementation determines types and layouts across the codebase, while a concrete instance is still created separately | `ProvideRng::{FastRng, CryptoRng}`, `ProvideSmallBoxSpaceTy::GenericTraitObjectSpace`, `ProvideHasherTy<Marker>::BuildHasher` |
+| Extension payload types | A configuration or extension chooses the type attached to core objects | `ProvideBlockStateExtTy::BlockStateExt<'a>`, `ProvideFluidStateExtTy::FluidStateExt`, `ProvideEntityExtTy::EntityExt<'a>`, `ProvideSettingsTy::Settings<'a>`, `EntityCx::PlayerEntityData` |
+| Context-family types | Downstream APIs must agree on which type represents an operation context | `ProvideLocalCxTy::LocalContext<'cx>` |
+| Context-selected policy families | The type family chooses storage or processing behavior for that family | Palette configuration through `ProvidePalette<L, T>` |
+
+The identifier type is a representative example. `Registry<T, Cx>`, `Key<T,
+Cx>`, `Reg<'a, T, Cx>`, serialization, and hashing all depend on `Cx::Id`.
+If one crate used a string identifier and another used an interned integer
+identifier, their registry and codec types would not meet. Selecting `Id` once
+through the global context keeps the entire type family coherent.
+
+The same reasoning applies to representation types such as `Cx::Compound` and
+text content types. They are format or configuration contracts, not registry
+instances. A single NBT compound value still lives in a local context or in an
+object field; `Cx` only selects its type.
+
+Extension types follow the same rule. A block-state, entity, or item extension
+is the payload selected by the build configuration, while the actual extension
+value belongs to the corresponding state, entity, or item instance. The
+lifetime-bearing extension types are GATs because the selected payload may
+borrow for the operation lifetime described below.
+
+Hash-map hashers are another global type choice:
+`ProvideHasherTy<Marker>` selects a `BuildHasher` type, and
+`Hasher<Marker, Cx>` names the result. Markers distinguish different hashing
+policies, while each table still constructs its own hasher instance.
 
 ### What a global context is not
 
@@ -679,6 +719,9 @@ context machinery under `util/`.
   method.
 - Combine recurring constraints in a small semantic composite trait with a
   blanket implementation; use `where` clauses for one-off combinations.
+- Select a global-context type only when it is a build-wide representation,
+  backend, extension, or policy choice that dependent crates must share; keep
+  concrete instances and per-operation state in the local context.
 - Add a lifetime to a global-context trait only when an associated type or
   method depends on it. The marker type itself remains `'static`.
 - A local context is a small `Copy` handle that acquires concrete resources,
